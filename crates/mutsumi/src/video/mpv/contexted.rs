@@ -106,9 +106,30 @@ impl ContextedMPV {
     }
 
     pub fn load_video(&self, url: &str) {
+        self.load_video_with_headers(url, &[]);
+    }
+
+    pub(crate) fn load_video_with_headers(&self, url: &str, headers: &[String]) {
         prepare_load();
 
-        self.mpv.command("loadfile", &[url, "replace"]);
+        if headers.is_empty() {
+            self.mpv.command("loadfile", &[url, "replace"]);
+        } else {
+            let options = Self::header_options(headers);
+            self.mpv
+                .command("loadfile", &[url, "replace", "-1", &options]);
+        }
+    }
+
+    fn header_options(headers: &[String]) -> String {
+        // mpv first parses loadfile's option list, then the comma-separated header list.
+        // Length-quote the outer value so header data cannot introduce other options.
+        let fields = headers
+            .iter()
+            .map(|field| field.replace(',', r"\,"))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("http-header-fields=%{}%{fields}", fields.len())
     }
 
     pub fn set_playlist(&self, urls: &[String]) {
@@ -365,4 +386,22 @@ fn keyval_to_keystr(keyval: u32) -> Option<String> {
     };
 
     key_name_to_keystr(&key_name).map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_header_list_as_one_file_option_using_byte_length() {
+        let options = ContextedMPV::header_options(&[
+            "user-agent: Video, Client".into(),
+            "x-label: 月,start=5".into(),
+        ]);
+        let fields = r"user-agent: Video\, Client,x-label: 月\,start=5";
+        assert_eq!(
+            options,
+            format!("http-header-fields=%{}%{fields}", fields.len())
+        );
+    }
 }

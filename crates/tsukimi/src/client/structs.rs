@@ -71,6 +71,12 @@ pub struct MediaSource {
     pub size: Option<u64>,
     #[serde(rename = "Path")]
     pub path: Option<String>,
+    #[serde(rename = "StrmUrl", alias = "StrmURL")]
+    pub strm_url: Option<String>,
+    #[serde(rename = "DirectPlayUrl")]
+    pub direct_play_url: Option<String>,
+    #[serde(rename = "RequiredHttpHeaders", skip_serializing)]
+    pub required_http_headers: Option<HashMap<String, String>>,
     #[serde(rename = "RunTimeTicks")]
     pub run_time_ticks: Option<u64>,
     #[serde(rename = "Bitrate")]
@@ -83,7 +89,7 @@ pub struct MediaSource {
     pub transcoding_url: Option<String>,
     #[serde(rename = "LiveStreamId")]
     pub live_stream_id: Option<String>,
-    #[serde(rename = "MediaStreams")]
+    #[serde(rename = "MediaStreams", default)]
     pub media_streams: Vec<MediaStream>,
     #[serde(rename = "ItemId")]
     pub item_id: Option<String>,

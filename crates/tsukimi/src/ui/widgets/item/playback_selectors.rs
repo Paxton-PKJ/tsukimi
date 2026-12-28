@@ -174,7 +174,6 @@ impl ItemPlaybackSelectors {
 
         Some(SelectedVideoSubInfo {
             sub_index,
-            video_index: video_dl.index.unwrap_or_default(),
             sub_lang,
             media_source_id: video_dl.id.to_owned().unwrap_or_default(),
         })

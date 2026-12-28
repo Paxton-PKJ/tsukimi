@@ -1727,7 +1727,6 @@ pub fn dt(date: Option<chrono::DateTime<Utc>>) -> String {
 pub struct SelectedVideoSubInfo {
     pub sub_lang: String,
     pub sub_index: i64,
-    pub video_index: i64,
     pub media_source_id: String,
 }
 

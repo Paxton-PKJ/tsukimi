@@ -83,6 +83,22 @@ scoop install tsukimi
 ## MPV Config
 [MPV-manual#files](https://mpv.io/manual/master/#files)
 
+## STRM playback
+
+Play a movie or episode from your Emby or Jellyfin library as usual. Tsukimi opens the
+HTTP(S) link directly when the server exposes it. If the server only reports a `.strm`
+file path, Tsukimi tries to read the pointer through the item's download endpoint.
+If the link is unavailable or mpv cannot open it, playback falls back to the media server.
+
+For links that require HTTP headers, use URL-encoded values after a pipe in the STRM file.
+
+```text
+https://cdn.example/video.mp4?sig=a%2Bb|User-Agent=My%20Player&Referer=https%3A%2F%2Fexample.org%2F
+```
+
+The server's `RequiredHttpHeaders` take precedence over matching entries in the link.
+Only use trusted sources and keep signed links and cookies private.
+
 ## Contributing
 Please follow the [contribution guide](./CONTRIBUTING.md) to learn how to
 start contributing to Tsukimi.

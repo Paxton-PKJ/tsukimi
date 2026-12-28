@@ -560,11 +560,15 @@ impl MPVWin32Area {
     }
 
     pub fn load_video(&self, url: &str) {
+        self.prepare_video_load();
+        self.mpv().load_video(url);
+    }
+
+    pub(crate) fn prepare_video_load(&self) {
         self.imp().detach_underlay();
         self.imp().swapchain.replace(None);
         self.imp().cleared.set(false);
         self.queue_draw();
-        self.mpv().load_video(url);
     }
 
     pub fn pause(&self, pause: bool) {

@@ -1,14 +1,15 @@
 use reqwest::{
     Client,
+    ClientBuilder,
     Proxy,
 };
 
 pub struct ReqClient;
 
 impl ReqClient {
-    pub fn build() -> Client {
+    pub(super) fn builder() -> ClientBuilder {
         let mut client_builder = crate::platform::configure_reqwest_builder(
-            reqwest::Client::builder()
+            Client::builder()
                 .user_agent(crate::USER_AGENT.as_str())
                 .timeout(std::time::Duration::from_secs(30)),
         );
@@ -18,7 +19,13 @@ impl ReqClient {
                 client_builder.proxy(Proxy::all(proxy).expect("Failed to initialize proxy"));
         }
 
-        client_builder.build().expect("Failed to initialize client")
+        client_builder
+    }
+
+    pub fn build() -> Client {
+        Self::builder()
+            .build()
+            .expect("Failed to initialize client")
     }
 }
 

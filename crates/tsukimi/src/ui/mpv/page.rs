@@ -19,7 +19,6 @@ use gtk::{
 };
 use itertools::Itertools;
 use mutsumi::*;
-use url::Url;
 
 use super::{
     DanmakuPopoverStatus,
@@ -37,7 +36,6 @@ use crate::{
         structs::{
             Back,
             MediaSegmentType,
-            MediaSource,
             MediaStream,
         },
     },
@@ -215,6 +213,7 @@ mod imp {
         pub last_motion_time: Cell<i64>,
         pub suburl: RefCell<Option<String>>,
         pub(super) media_source_fallback: RefCell<Option<MediaSourceFallback>>,
+        pub playback_generation: Cell<u64>,
         pub skippable_segments: RefCell<Option<Vec<MediaSegment>>>,
         pub current_segment_end: Cell<Option<f64>>,
         pub trickplay: TrickplayController,
@@ -705,6 +704,8 @@ impl MPVPage {
         video_matcher: Option<String>, start_seconds: f64,
     ) {
         let imp = self.imp();
+        let generation = imp.playback_generation.get().wrapping_add(1);
+        imp.playback_generation.set(generation);
         imp.video.player().push_an_empty_texture();
         imp.file_loaded.set(false);
         imp.media_source_fallback.take();
@@ -791,13 +792,16 @@ impl MPVPage {
                 let sub_stream_index = selected.as_ref().map(|s| s.sub_index);
                 let media_source_id = selected.as_ref().map(|s| s.media_source_id.clone());
                 let id_clone = id.to_owned();
-                let playback_info = match spawn_tokio(async move {
+                let playback_info = spawn_tokio(async move {
                     JELLYFIN_CLIENT
                         .get_playbackinfo(&id_clone, sub_stream_index, media_source_id, true)
                         .await
                 })
-                .await
-                {
+                .await;
+                if imp.playback_generation.get() != generation {
+                    return;
+                }
+                let playback_info = match playback_info {
                     Ok(playback_info) => playback_info,
                     Err(e) => {
                         obj.fail_playback(e.to_user_facing());
@@ -805,28 +809,54 @@ impl MPVPage {
                     }
                 };
 
-                let media_source =
-                    if let Some(video_stream_index) = selected.as_ref().map(|s| s.video_index) {
-                        playback_info.media_sources.get(video_stream_index as usize)
-                    } else {
-                        let video_version_list: Vec<_> = playback_info
-                            .media_sources
-                            .iter()
-                            .map(|media_source| media_source.name.to_owned())
-                            .collect();
+                let media_source = if let Some(selection) = &selected {
+                    playback_info
+                        .media_sources
+                        .iter()
+                        .find(|source| source.id == selection.media_source_id)
+                } else {
+                    let video_version_list: Vec<_> = playback_info
+                        .media_sources
+                        .iter()
+                        .map(|media_source| media_source.name.to_owned())
+                        .collect();
 
-                        if let Some(matcher) = imp.video_version_matcher.borrow().as_ref() {
-                            make_video_version_choice_from_matcher(video_version_list, matcher)
-                                .and_then(|index| playback_info.media_sources.get(index))
-                        } else {
-                            playback_info.media_sources.first()
-                        }
-                    };
+                    if let Some(matcher) = imp.video_version_matcher.borrow().as_ref() {
+                        make_video_version_choice_from_matcher(video_version_list, matcher)
+                            .and_then(|index| playback_info.media_sources.get(index))
+                    } else {
+                        playback_info.media_sources.first()
+                    }
+                };
 
                 let Some(media_source) = media_source else {
                     obj.fail_playback(gettext("No media source found"));
                     return;
                 };
+
+                let mut direct = media_source.direct_media();
+                if direct.is_none()
+                    && media_source.is_strm()
+                    && media_source.live_stream_id.is_none()
+                {
+                    let source = media_source.clone();
+                    let item_id = id.clone();
+                    let session = JELLYFIN_CLIENT.session.load_full();
+                    direct = spawn_tokio(async move { session.read_strm(&item_id, &source).await })
+                        .await;
+                    if imp.playback_generation.get() != generation {
+                        return;
+                    }
+                }
+
+                let server_url = JELLYFIN_CLIENT
+                    .get_item_direct_play_url(
+                        media_source.container.as_deref().unwrap_or_default(),
+                        media_source.item_id.as_deref().unwrap_or(&id),
+                        &media_source.id,
+                        playback_info.play_session_id.as_deref(),
+                    )
+                    .ok();
 
                 let back = Back {
                     id: id.to_owned(),
@@ -887,17 +917,23 @@ impl MPVPage {
                     _ => None,
                 };
 
-                imp.suburl.replace(sub_url);
-
-                let Some((primary_url, fallback)) =
-                    media_source_url(media_source, playback_info.play_session_id.as_deref())
-                else {
-                    obj.fail_playback(gettext("No media source found"));
+                if imp.playback_generation.get() != generation {
                     return;
-                };
-
-                imp.media_source_fallback.replace(fallback);
-                imp.video.play(&primary_url, start_seconds);
+                }
+                imp.suburl.replace(sub_url);
+                if let Some(media) = direct {
+                    let fallback = if media_source.live_stream_id.is_some() {
+                        Some(MediaSourceFallback::PlaybackInfo)
+                    } else {
+                        server_url.map(MediaSourceFallback::DirectPlay)
+                    };
+                    imp.media_source_fallback.replace(fallback);
+                    imp.video.play(&media.url, start_seconds, &media.headers);
+                } else if let Some(url) = server_url {
+                    imp.video.play(&url, start_seconds, &[]);
+                } else {
+                    obj.fail_playback(gettext("No media source found"));
+                }
             }
         ));
     }
@@ -1397,15 +1433,16 @@ impl MPVPage {
     }
 
     fn on_error(&self, value: &str) {
-        if value.contains("-13")
+        if (value.contains("-13") || value.contains("-17"))
             && let Some(fallback) = self.imp().media_source_fallback.take()
         {
             tracing::info!("Direct media path failed; retrying through the media server");
             match fallback {
-                MediaSourceFallback::DirectPlay(url) => self
-                    .imp()
-                    .video
-                    .play(&url, self.imp().last_playback_position.get()),
+                MediaSourceFallback::DirectPlay(url) => {
+                    self.imp()
+                        .video
+                        .play(&url, self.imp().last_playback_position.get(), &[])
+                }
                 MediaSourceFallback::PlaybackInfo => {
                     let error = value.to_owned();
                     spawn(glib::clone!(
@@ -1481,9 +1518,11 @@ impl MPVPage {
             back.livestreamid = media_source.live_stream_id;
             back.playmethod = playmethod;
         }
-        self.imp()
-            .video
-            .play(fallback_url, self.imp().last_playback_position.get());
+        self.imp().video.play(
+            &JELLYFIN_CLIENT.resolve_url(fallback_url),
+            self.imp().last_playback_position.get(),
+            &[],
+        );
     }
 
     pub fn on_pause_update(&self, value: bool) {
@@ -1657,6 +1696,8 @@ impl MPVPage {
 
     #[template_callback]
     pub fn on_stop_clicked(&self) {
+        let generation = &self.imp().playback_generation;
+        generation.set(generation.get().wrapping_add(1));
         self.imp().file_loaded.set(false);
         self.imp().media_source_fallback.take();
         self.imp().trickplay.reset(&self.imp().video_scale);
@@ -1978,32 +2019,4 @@ impl MPVPage {
     pub fn notify_track_list_replaced(&self) {
         self.notify_mpris_track_list_replaced();
     }
-}
-
-fn direct_play_url(source: &MediaSource, play_session_id: Option<&str>) -> Option<String> {
-    let container = source.container.as_deref()?;
-    JELLYFIN_CLIENT
-        .get_item_direct_play_url(
-            container,
-            source.item_id.as_ref().unwrap_or(&source.id),
-            &source.id,
-            play_session_id,
-        )
-        .ok()
-}
-
-fn media_source_url(
-    source: &MediaSource, play_session_id: Option<&str>,
-) -> Option<(String, Option<MediaSourceFallback>)> {
-    if let Some(path) = source.path.as_deref()
-        && Url::parse(path).is_ok()
-    {
-        let fallback = if source.live_stream_id.is_some() {
-            Some(MediaSourceFallback::PlaybackInfo)
-        } else {
-            direct_play_url(source, play_session_id).map(MediaSourceFallback::DirectPlay)
-        };
-        return Some((path.to_owned(), fallback));
-    }
-    direct_play_url(source, play_session_id).map(|url| (url, None))
 }

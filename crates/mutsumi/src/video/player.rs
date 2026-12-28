@@ -244,6 +244,13 @@ impl MutsumiVideoPlayer {
         self.backend_ref().load_video(url);
     }
 
+    /// Load a video with file-local HTTP headers, each supplied as a validated "Name: value".
+    pub fn load_video_with_headers(&self, url: &str, headers: &[String]) {
+        #[cfg(target_os = "windows")]
+        self.backend_ref().prepare_video_load();
+        self.mpv().load_video_with_headers(url, headers);
+    }
+
     pub fn push_an_empty_texture(&self) {
         self.backend_ref().push_an_empty_texture();
     }

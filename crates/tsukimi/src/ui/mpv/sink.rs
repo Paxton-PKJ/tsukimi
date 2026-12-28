@@ -1,7 +1,5 @@
 use std::cell::Cell;
 
-use crate::client::jellyfin_client::JELLYFIN_CLIENT;
-
 use adw::{
     prelude::*,
     subclass::prelude::*,
@@ -18,7 +16,6 @@ use mutsumi::{
     TrackKind,
     TrackSelection,
 };
-use tracing::info;
 
 mod imp {
     use super::*;
@@ -27,6 +24,7 @@ mod imp {
         pub player: MutsumiVideoPlayer,
         pub position: Cell<f64>,
         pub paused: Cell<bool>,
+        pub has_media_headers: Cell<bool>,
     }
 
     impl Default for MPVPlaySink {
@@ -35,6 +33,7 @@ mod imp {
                 player: MutsumiVideoPlayer::new(),
                 position: Cell::new(0.0),
                 paused: Cell::new(true),
+                has_media_headers: Cell::new(false),
             }
         }
     }
@@ -91,21 +90,23 @@ impl MPVPlaySink {
         &self.imp().player
     }
 
-    pub fn play(&self, url: &str, start_seconds: f64) {
-        let url = JELLYFIN_CLIENT.resolve_url(url);
-
+    pub fn play(&self, url: &str, start_seconds: f64, headers: &[String]) {
         let (imp, player) = (self.imp(), self.player());
-        info!("Now Playing: {}", url);
 
         imp.position.set(start_seconds);
         imp.paused.set(false);
+        imp.has_media_headers.set(!headers.is_empty());
 
         player.set_start(start_seconds);
-        player.load_video(&url);
+        player.load_video_with_headers(url, headers);
         player.pause(false);
     }
 
     pub fn add_sub(&self, url: &str) {
+        // The media demuxer has already opened. Do not send its credentials to subtitles.
+        if self.imp().has_media_headers.take() {
+            self.set_property("file-local-options/http-header-fields", "");
+        }
         self.player().add_sub(url)
     }
 

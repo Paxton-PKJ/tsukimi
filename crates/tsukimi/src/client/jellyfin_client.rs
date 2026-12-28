@@ -450,7 +450,12 @@ impl JellyfinClient {
     ) -> Result<String> {
         let s = self.session();
         let (url, _) = s.url_headers.as_ref().context("Client not initialized")?;
-        let path = format!("Videos/{}/stream.{}", item_id, container);
+        // STRM is a pointer, not the container of the video served by this endpoint.
+        let path = if container.is_empty() || container.eq_ignore_ascii_case("strm") {
+            format!("Videos/{item_id}/stream")
+        } else {
+            format!("Videos/{item_id}/stream.{container}")
+        };
         let mut url = url.join(&path).context("Failed to build item stream URL")?;
         let mut query_pairs = url.query_pairs_mut();
         query_pairs
