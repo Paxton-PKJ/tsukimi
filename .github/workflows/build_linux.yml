@@ -18,22 +18,36 @@ jobs:
             os: ubuntu-26.04
 
     runs-on: ${{ matrix.os }}
+    # The hosted Ubuntu image may use amd64v3 even for native startup objects.
+    # Build and test with the generic distribution userspace instead.
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CFLAGS: -march=x86-64 -mtune=generic
+      CXXFLAGS: -march=x86-64 -mtune=generic
 
     steps:
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          apt-get update
+          apt-get install -y --no-install-recommends \
             appstream \
             build-essential \
+            ca-certificates \
             curl \
             desktop-file-utils \
             gettext \
+            git \
             gstreamer1.0-libav \
             libxml2-utils \
             meson \
             ninja-build \
             pkg-config \
+            qemu-user \
+            xz-utils \
             libadwaita-1-dev \
             libdbus-1-dev \
             libgstreamer1.0-dev \
@@ -53,7 +67,8 @@ jobs:
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          rustflags: ""
+          cache: false
+          rustflags: "-C target-cpu=x86-64"
 
       - name: Build tsukimi for ${{ matrix.platform }}
         run: |
@@ -72,6 +87,8 @@ jobs:
           test -s "$root/share/tsukimi/tsukimi.gresource"
           test -s "$root/share/glib-2.0/schemas/moe.tsuna.tsukimi.gschema.xml"
           "$root/bin/tsukimi" --version
+          # Exercise startup before argument parsing on a CPU without AVX.
+          qemu-x86_64 -cpu Westmere "$root/bin/tsukimi" --version
           sha256sum "$package.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact
