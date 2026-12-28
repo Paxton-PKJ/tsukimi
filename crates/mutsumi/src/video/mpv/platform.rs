@@ -25,7 +25,7 @@ pub(crate) fn default_hwdec() -> &'static str {
     "auto-copy-safe"
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(feature = "linux-gl")))]
 pub(crate) fn configure_vo(mpv: &libmpv2::MpvInitializer) -> libmpv2::Result<()> {
     mpv.set_option("vo", "gpu-next")?;
 
@@ -57,7 +57,7 @@ pub(crate) fn configure_vo(mpv: &libmpv2::MpvInitializer) -> libmpv2::Result<()>
     Ok(())
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(target_os = "windows", all(target_os = "linux", not(feature = "linux-gl")))))]
 pub(crate) fn configure_vo(mpv: &libmpv2::MpvInitializer) -> libmpv2::Result<()> {
     mpv.set_option("vo", "libmpv")?;
     // Fire libmpv render update callbacks right at frame display time instead of
@@ -67,13 +67,13 @@ pub(crate) fn configure_vo(mpv: &libmpv2::MpvInitializer) -> libmpv2::Result<()>
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(feature = "linux-gl")))]
 pub(crate) fn prepare_load() {
     // mpv reads WAYLAND_DISPLAY every time a file is loaded.
     super::proxy::arm_mpv_proxy();
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(feature = "linux-gl"))))]
 pub(crate) fn prepare_load() {}
 
 #[cfg(target_os = "linux")]

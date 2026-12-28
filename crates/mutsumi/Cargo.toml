@@ -6,6 +6,7 @@ license = "MIT"
 description = "wl-proxy based GTK MPV embedder"
 
 [features]
+linux-gl = []
 profiling = ["dep:plotly", "dep:serde", "plotly/plotly_embed_js"]
 
 [dependencies]

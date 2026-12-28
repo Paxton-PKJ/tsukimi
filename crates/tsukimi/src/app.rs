@@ -207,7 +207,7 @@ mod imp {
                 crate::ui::match_hwdec_interop(SETTINGS.mpv_hwdec()),
             )?;
 
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", not(feature = "linux-gl")))]
             match SETTINGS.mpv_renderer() {
                 1 => {
                     init.set_option("gpu-context", "waylandvk")?;

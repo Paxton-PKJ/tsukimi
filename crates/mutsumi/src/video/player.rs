@@ -11,13 +11,13 @@ use crate::{
     PlayParams,
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(feature = "linux-gl")))]
 pub type VideoBackend = crate::MutsumiVideoSink;
 
 #[cfg(target_os = "windows")]
 pub type VideoBackend = crate::MPVWin32Area;
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(target_os = "windows", all(target_os = "linux", not(feature = "linux-gl")))))]
 pub type VideoBackend = crate::MPVGLArea;
 
 use super::backend::{
@@ -26,7 +26,7 @@ use super::backend::{
     TrackSelection,
 };
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(feature = "linux-gl")))]
 mod imp {
     use std::cell::Cell;
 
@@ -133,7 +133,7 @@ mod imp {
     impl BinImpl for MutsumiVideoPlayer {}
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(feature = "linux-gl"))))]
 mod imp {
     use adw::{
         prelude::*,

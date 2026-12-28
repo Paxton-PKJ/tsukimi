@@ -1,0 +1,46 @@
+name: STRM Linux X11
+on:
+  push:
+    branches: [ci/strm-linux-x11]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ""
+          cache: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream build-essential desktop-file-utils gettext libxml2-utils \
+            meson ninja-build pkg-config blueprint-compiler libssl-dev \
+            libadwaita-1-dev libdbus-1-dev libgtk-4-dev libmpv-dev libglycin-2-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-bad1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgstreamer-plugins-extra1.0-dev
+      - name: Package Linux amd64 with the GtkGLArea backend
+        run: |
+          meson setup build --prefix=/usr -Dlinux-gl=true
+          meson compile -C build
+          meson install -C build --no-rebuild --destdir "$PWD/package"
+          tar -czf tsukimi-linux-amd64-x11.tar.gz -C package usr
+          sha256sum tsukimi-linux-amd64-x11.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsukimi-linux-amd64-x11
+          path: tsukimi-linux-amd64-x11.tar.gz
+          if-no-files-found: error
+          retention-days: 14

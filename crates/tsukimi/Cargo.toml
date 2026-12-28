@@ -56,6 +56,7 @@ dandanapi-client.workspace = true
 cargo-husky = { workspace = true, features = ["user-hooks"] }
 
 [features]
+linux-gl = ["mutsumi/linux-gl"]
 console = []
 default = ["protocols", "render"]
 protocols = []

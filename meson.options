@@ -1,4 +1,11 @@
 option(
+  'linux-gl',
+  type: 'boolean',
+  value: false,
+  description: 'Render video through GtkGLArea on Linux desktops without Wayland DMA-BUF support.',
+)
+
+option(
   'sandboxed-build',
   type : 'boolean',
   value : false,
