@@ -1,6 +1,11 @@
 name: Linux
 on:
   workflow_call:
+  push:
+    branches: [ci/strm-linux-standard]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -11,8 +16,6 @@ jobs:
         include:
           - platform: amd64
             os: ubuntu-26.04
-          - platform: arm64
-            os: ubuntu-26.04-arm
 
     runs-on: ${{ matrix.os }}
 
@@ -58,6 +61,18 @@ jobs:
           meson compile -C build
           meson install -C build --destdir "$PWD/artifact/tsukimi-${{ matrix.platform }}-linux"
           tar -czf tsukimi-${{ matrix.platform }}-linux.tar.gz -C artifact tsukimi-${{ matrix.platform }}-linux
+
+      - name: Verify the release package
+        run: |
+          set -euo pipefail
+          package=tsukimi-${{ matrix.platform }}-linux
+          mkdir verify
+          tar -xzf "$package.tar.gz" -C verify
+          root="verify/$package/usr"
+          test -s "$root/share/tsukimi/tsukimi.gresource"
+          test -s "$root/share/glib-2.0/schemas/moe.tsuna.tsukimi.gschema.xml"
+          "$root/bin/tsukimi" --version
+          sha256sum "$package.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
